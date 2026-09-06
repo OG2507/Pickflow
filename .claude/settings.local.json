@@ -55,7 +55,13 @@
       "PowerShell(git -C C:\\\\GIT\\\\pickflow log --oneline -5)",
       "PowerShell(git -C C:\\\\GIT\\\\pickflow show HEAD:lib/royalmailWeight.ts)",
       "Bash(python recount_worksheet.py)",
-      "Bash(py recount_worksheet.py)"
+      "Bash(py recount_worksheet.py)",
+      "PowerShell(git -C C:\\\\GIT\\\\pickflow log --oneline -3)",
+      "PowerShell(git -C C:\\\\GIT\\\\pickflow fetch origin 2>&1)",
+      "PowerShell(git -C C:\\\\GIT\\\\pickflow status -sb)",
+      "PowerShell(git -C C:\\\\GIT\\\\pickflow log --oneline origin/master..HEAD)",
+      "Bash(python untracked_worksheet.py)",
+      "Bash(py untracked_worksheet.py)"
     ]
   }
 }

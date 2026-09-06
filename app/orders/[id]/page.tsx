@@ -1307,6 +1307,35 @@ export default function OrderDetailPage() {
     }
 
     try {
+      // ── Double-deduction guard ────────────────────────────────────
+      // Never deduct stock twice for the same order. If pick movements already
+      // exist for this order number, it has been picked before (e.g. stepped
+      // back from Dispatched, then Confirm Pick pressed again). Abort BEFORE any
+      // stock change so we can't silently take the stock off a second time.
+      // A genuine re-pick must first have its previous movements reversed.
+      if (order.ordernumber) {
+        const { data: priorPicks, error: priorErr } = await supabase
+          .from('tblstockmovements')
+          .select('movementid')
+          .eq('reference', order.ordernumber)
+          .like('reason', 'Order pick%')
+          .limit(1)
+        if (priorErr) {
+          console.error('[confirmPick] prior-pick check failed:', priorErr)
+          setPickError('Could not verify whether this order was already picked — no stock was changed. Please try again.')
+          pickInFlight.current = false
+          setConfirmingPick(false)
+          return
+        }
+        if (priorPicks && priorPicks.length > 0) {
+          console.warn(`[confirmPick] BLOCKED — order ${order.ordernumber} already has pick movements; refusing to double-deduct`)
+          setPickError('This order has already been picked and its stock deducted. To pick it again, the previous stock movements must be reversed first. No stock was changed.')
+          pickInFlight.current = false
+          setConfirmingPick(false)
+          return
+        }
+      }
+
       const pickedResults = new Map<number, number>()
 
       for (const line of lines) {
