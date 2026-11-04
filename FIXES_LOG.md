@@ -15,7 +15,7 @@ entry using the template at the bottom. Keep it factual and verified.
 - **Scale:** 4 orders were dispatched twice; only **JKS-46220-100** actually double-deducted (~403 units net). The other three (10334-27509-100, 10311-27470-100, JKS-27169-100) were caught by the in-flight click-guard — status logged twice but stock deducted once.
 - **Action:** added a **double-deduction guard** in `confirmPick` — if pick movements already exist for the order number, it aborts before any stock change. Verified with full `next build`.
 - **Stock impact:** **Self-corrected.** JKS-46220-100's four products (B15-12, B10-52, B02-43, B17-49) have all been physically stock-checked and/or restocked since 17 Jul, so their counts are already right. **Deliberately NOT reversed** — adding stock back now would corrupt the corrected counts.
-- **Status:** guard **committed/deployed?** — code fix pending deploy (see Deploy state). No data change required.
+- **Status:** guard **committed & pushed** (`013042b`, 2026-09-06); **deployed live 2026-11-04** (build green, PM2 restarted, site returning 200). No data change required.
 
 ## 2026-09-06 — Products sold but not tracked (stock never came off)
 
@@ -50,7 +50,7 @@ entry using the template at the bottom. Keep it factual and verified.
 - Live server: `jks.pickflow.co.uk` (Contabo `root@platforms`, PM2 `pickflow`, path `/home/pickflow/web/jks.pickflow.co.uk/private/app`).
 - Deploy = `git pull && npm run build && pm2 restart pickflow` (build type-checks after compiling — get it fully green or the restart is skipped and chunks go stale).
 - **Data/stock fixes do NOT need the server** — they go straight through the Supabase database. SSH is only for deploying code.
-- **Pending deploy:** the double-deduction guard (committed locally? confirm) — not live until pulled/built/restarted on the server.
+- **Deployed:** the double-deduction guard (`013042b`) went live 2026-11-04. Claude can now SSH in with `~/.ssh/id_ed25519_pickflow` (root@62.171.171.58).
 
 ---
 
