@@ -525,6 +525,13 @@ export default function OrdersPage() {
 
   const bulkPrint = async () => {
     if (selectedOrders.length === 0) return
+    // Open the window now, while the click still counts: browsers block pop-ups opened after slow awaits
+    const printWindow = window.open('', '_blank', 'width=900,height=700')
+    if (!printWindow) {
+      alert('The print window was blocked. Allow pop-ups for this site, then try again.')
+      return
+    }
+    printWindow.document.write('<p style="font-family:Arial">Preparing print…</p>')
     setPrinting(true)
 
     const orderids = selectedOrders.map((o) => o.orderid)
@@ -560,8 +567,8 @@ export default function OrdersPage() {
 
     setPrinting(false)
 
-    const printWindow = window.open('', '_blank', 'width=900,height=700')
-    if (printWindow) {
+    {
+      printWindow.document.open()
       printWindow.document.write(`
         <!DOCTYPE html><html><head><title>Bulk Print — ${selectedOrders.length} orders</title>
         <base href="${window.location.origin}">

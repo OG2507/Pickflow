@@ -708,6 +708,13 @@ export default function OrderDetailPage() {
 
   const printOrder = async () => {
     if (!order) return
+    // Open the window now, while the click still counts: browsers block pop-ups opened after slow awaits
+    const printWindow = window.open('', '_blank', 'width=900,height=700')
+    if (!printWindow) {
+      alert('The print window was blocked. Allow pop-ups for this site, then try again.')
+      return
+    }
+    printWindow.document.write('<p style="font-family:Arial">Preparing print…</p>')
 
     // Fetch picking data for each line
     type PickLine = {
@@ -1105,8 +1112,8 @@ export default function OrderDetailPage() {
     `
 
     // Open single window with both documents
-    const printWindow = window.open('', '_blank', 'width=900,height=700')
-    if (printWindow) {
+    {
+      printWindow.document.open()
       printWindow.document.write(combinedHTML)
       printWindow.document.close()
       printWindow.focus()
