@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { logActivity, logChanges } from '@/lib/activity'
+import { changeOrderStatus, checkOrderStatus } from '@/lib/orderStatus'
 import { usePermissions } from '@/lib/usePermissions'
 import OrderUploadPanel from '@/components/OrderUploadPanel'
 
@@ -239,6 +240,16 @@ export default function OrderDetailPage() {
 
     setLoading(false)
   }, [id])
+
+  // Shows why a status change was refused and reloads the order, keeping any unsaved edits.
+  const refuseStatusChange = async (message: string) => {
+    if (dirty) {
+      setError(`${message} Your unsaved edits are still here — save them, then reload the page.`)
+      return
+    }
+    setError(message)
+    await fetchOrder()
+  }
 
   const fetchShippingRates = useCallback(async (weightG: number) => {
     let query = supabase
@@ -1111,19 +1122,24 @@ export default function OrderDetailPage() {
       </body></html>
     `
 
-    // Open single window with both documents
-    {
-      printWindow.document.open()
-      printWindow.document.write(combinedHTML)
-      printWindow.document.close()
-      printWindow.focus()
-      setTimeout(() => { try { printWindow.print() } catch(e) {} }, 600)
+    // Advance status to Printed before printing, so an out-of-date tab can't print a second picking list
+    const prevStatus = order.status
+    const problem = await changeOrderStatus(supabase, id, prevStatus, { status: 'Printed' })
+    if (problem) {
+      printWindow.close()
+      await refuseStatusChange(problem)
+      return
     }
-
-    // Advance status to Printed
-    const prevStatus = order?.status
-    await supabase.from('tblorders').update({ status: 'Printed' }).eq('orderid', id)
+    setError(null)
     setOrder((prev) => prev ? { ...prev, status: 'Printed' } : prev)
+
+    // Single window with both documents
+    printWindow.document.open()
+    printWindow.document.write(combinedHTML)
+    printWindow.document.close()
+    printWindow.focus()
+    setTimeout(() => { try { printWindow.print() } catch(e) {} }, 600)
+
     if (prevStatus !== 'Printed') {
       logActivity({
         action:      'update',
@@ -1314,6 +1330,13 @@ export default function OrderDetailPage() {
     }
 
     try {
+      // Refuse an out-of-date tab before any stock moves
+      const problem = await checkOrderStatus(supabase, id, order.status)
+      if (problem) {
+        await refuseStatusChange(problem)
+        return
+      }
+
       // ── Double-deduction guard ────────────────────────────────────
       // Never deduct stock twice for the same order. If pick movements already
       // exist for this order number, it has been picked before (e.g. stepped
@@ -1496,7 +1519,12 @@ export default function OrderDetailPage() {
     // Advance original order to Dispatched
     const prevStatusDisp = order.status
     const updates = { status: 'Dispatched', despatchdate: new Date().toISOString() }
-    await supabase.from('tblorders').update(updates).eq('orderid', id)
+    const dispatchProblem = await changeOrderStatus(supabase, id, prevStatusDisp, updates)
+    if (dispatchProblem) {
+      // Stock has already moved by this point, so don't let the message say nothing happened
+      console.error('[confirmPick] stock deducted but status not saved:', dispatchProblem)
+      throw new Error('Stock was deducted, but the order could not be marked Dispatched because it changed elsewhere or the save failed. Do not pick it again — reload the page and check its status.')
+    }
     setOrder((prev) => prev ? { ...prev, ...updates } : prev)
     logActivity({
       action:      'update',
@@ -1576,6 +1604,14 @@ export default function OrderDetailPage() {
     }
     confirmClickBusy.current = true
     console.log(`[confirmPick] button clicked — ordersource=${order.ordersource} status=${order.status}`)
+
+    // Refuse an out-of-date tab before offering backorders or tracking
+    const problem = await checkOrderStatus(supabase, id, order.status)
+    if (problem) {
+      await refuseStatusChange(problem)
+      confirmClickBusy.current = false
+      return
+    }
 
     // ── Step 1: Check for stock shortfalls ────────────────────────
     const shortfalls: typeof shortfallLines = []
@@ -1668,7 +1704,12 @@ export default function OrderDetailPage() {
     const updates: any = { status: nextStatus }
     if (nextStatus === 'Dispatched') updates.despatchdate = new Date().toISOString()
 
-    await supabase.from('tblorders').update(updates).eq('orderid', id)
+    const problem = await changeOrderStatus(supabase, id, order.status, updates)
+    if (problem) {
+      await refuseStatusChange(problem)
+      return
+    }
+    setError(null)
     setOrder((prev) => prev ? { ...prev, ...updates } : prev)
     logActivity({
       action:      'update',
@@ -1746,7 +1787,12 @@ export default function OrderDetailPage() {
     // Clear despatch date if stepping back from Dispatched
     if (order.status === 'Dispatched') updates.despatchdate = null
 
-    await supabase.from('tblorders').update(updates).eq('orderid', id)
+    const problem = await changeOrderStatus(supabase, id, order.status, updates)
+    if (problem) {
+      await refuseStatusChange(problem)
+      return
+    }
+    setError(null)
     setOrder((prev) => prev ? { ...prev, ...updates } : prev)
     logActivity({
       action:      'update',
@@ -1762,8 +1808,14 @@ export default function OrderDetailPage() {
 
 
   const cancelOrder = async () => {
-    const prevStatus = order?.status
-    await supabase.from('tblorders').update({ status: 'Cancelled' }).eq('orderid', id)
+    if (!order) return
+    const prevStatus = order.status
+    const problem = await changeOrderStatus(supabase, id, prevStatus, { status: 'Cancelled' })
+    if (problem) {
+      await refuseStatusChange(problem)
+      return
+    }
+    setError(null)
     setOrder((prev) => prev ? { ...prev, status: 'Cancelled' } : prev)
     logActivity({
       action:      'update',

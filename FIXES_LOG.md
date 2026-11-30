@@ -8,6 +8,16 @@ entry using the template at the bottom. Keep it factual and verified.
 
 ---
 
+## 2026-11-30 — Old tab moved a Completed order back to Picking
+
+- **Symptom:** order 10748-28092-100 showed Completed in one tab and not completed in another.
+- **Cause:** `advanceStatus` writes the next status from the tab's own copy of the order without checking the database. A tab still showing Printed set Completed back to Picking and recalculated `quantitypicked` from the stock left. `app/orders/[id]/page.tsx`.
+- **Scale:** one order. B10-47 went from 100 picked to 33; the other 13 lines were unchanged.
+- **Action:** database only: order set to Completed, B10-47 `quantitypicked` set to 100. Not written to the activity log.
+- **Stock impact:** **None.** 560 ordered, 560 in pick movements; deducted once.
+- **Code fix:** every order status change now goes through `lib/orderStatus.ts`, which saves only if the order still has the status the tab shows. Confirm Pick checks before any stock moves. Covered by `test/order-status.test.ts`.
+- **Status:** order corrected. Code fix written and built locally, **not deployed**; not yet tried in a browser.
+
 ## 2026-09-06 — Confirm Pick could deduct stock twice (Step Back → re-pick)
 
 - **Symptom:** suspicion that stock wasn't coming off correctly.

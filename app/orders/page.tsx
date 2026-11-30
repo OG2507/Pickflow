@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { logActivity } from '@/lib/activity'
+import { changeOrderStatus } from '@/lib/orderStatus'
 
 type OrderRow = {
   orderid: number
@@ -523,6 +524,12 @@ export default function OrdersPage() {
 
   const selectedOrders = orders.filter((o) => o.selected)
 
+  const reportStatusProblems = (tried: OrderRow[], problems: (string | null)[]) => {
+    const skipped = tried.filter((_, i) => problems[i]).map((o) => o.ordernumber || `Order ${o.orderid}`)
+    const firstProblem = problems.find(Boolean)
+    setSyncResult(firstProblem ? `Skipped ${skipped.join(', ')} — ${firstProblem}` : null)
+  }
+
   const bulkPrint = async () => {
     if (selectedOrders.length === 0) return
     // Open the window now, while the click still counts: browsers block pop-ups opened after slow awaits
@@ -537,20 +544,23 @@ export default function OrdersPage() {
     const orderids = selectedOrders.map((o) => o.orderid)
     const bulkData = await loadBulkPrintData(orderids)
 
+    // Only print orders whose status was saved, so an out-of-date list can't print one twice
+    const problems = await Promise.all(
+      selectedOrders.map((order) =>
+        changeOrderStatus(supabase, order.orderid, order.status, { status: 'Printed' })
+      )
+    )
+    const printedOrders = selectedOrders.filter((_, i) => !problems[i])
+    reportStatusProblems(selectedOrders, problems)
+
     const parts: string[] = []
-    for (const order of selectedOrders) {
+    for (const order of printedOrders) {
       const html = renderOrderDocuments(order.orderid, bulkData)
       if (html) parts.push(html)
     }
 
-    await Promise.all(
-      selectedOrders.map((order) =>
-        supabase.from('tblorders').update({ status: 'Printed' }).eq('orderid', order.orderid)
-      )
-    )
-
     // Log the status change for each order that was actually advancing
-    for (const order of selectedOrders) {
+    for (const order of printedOrders) {
       if (order.status !== 'Printed') {
         logActivity({
           action:      'update',
@@ -567,10 +577,12 @@ export default function OrdersPage() {
 
     setPrinting(false)
 
-    {
+    if (parts.length === 0) {
+      printWindow.close()
+    } else {
       printWindow.document.open()
       printWindow.document.write(`
-        <!DOCTYPE html><html><head><title>Bulk Print — ${selectedOrders.length} orders</title>
+        <!DOCTYPE html><html><head><title>Bulk Print — ${printedOrders.length} orders</title>
         <base href="${window.location.origin}">
         <style>
           body { font-family: Arial, sans-serif; font-size: 10pt; color: #000; }
@@ -598,9 +610,13 @@ export default function OrdersPage() {
   const bulkMoveToPicking = async () => {
     const printedOrders = selectedOrders.filter(o => o.status === 'Printed')
     if (printedOrders.length === 0) return
-    const orderIds = printedOrders.map(o => o.orderid)
+    const orderIds: number[] = []
+    const problems: (string | null)[] = []
     for (const order of printedOrders) {
-      await supabase.from('tblorders').update({ status: 'Picking' }).eq('orderid', order.orderid)
+      const problem = await changeOrderStatus(supabase, order.orderid, order.status, { status: 'Picking' })
+      problems.push(problem)
+      if (problem) continue
+      orderIds.push(order.orderid)
       logActivity({
         action:      'update',
         entityType:  'order',
@@ -612,6 +628,7 @@ export default function OrdersPage() {
         notes:       'Bulk move to picking',
       })
     }
+    reportStatusProblems(printedOrders, problems)
     // Set quantitypicked for all lines:
     // - Untracked: assume full stock, set to quantityordered
     // - Tracked: check actual available stock, set to min(available, quantityordered)
