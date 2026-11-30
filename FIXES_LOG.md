@@ -16,7 +16,7 @@ entry using the template at the bottom. Keep it factual and verified.
 - **Action:** database only: order set to Completed, B10-47 `quantitypicked` set to 100. Not written to the activity log.
 - **Stock impact:** **None.** 560 ordered, 560 in pick movements; deducted once.
 - **Code fix:** every order status change now goes through `lib/orderStatus.ts`, which saves only if the order still has the status the tab shows. Confirm Pick checks before any stock moves. Covered by `test/order-status.test.ts`.
-- **Status:** order corrected. Code fix written and built locally, **not deployed**; not yet tried in a browser.
+- **Status:** order corrected. Code fix (`8e5dd9c`) **deployed live 2026-11-30** with the print-window fix (`dc6d682`); neither yet tried in a browser.
 
 ## 2026-09-06 — Confirm Pick could deduct stock twice (Step Back → re-pick)
 
