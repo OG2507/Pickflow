@@ -8,6 +8,15 @@ entry using the template at the bottom. Keep it factual and verified.
 
 ---
 
+## 2026-11-30 — Sign-in accepted but stayed on the login page
+
+- **Symptom:** after the server move, signing in at `jksb.pickflow.co.uk` didn't get past the login page.
+- **Cause (likely):** the login page preloads the menu links; signed out, each redirects to `/login`, and the router reused that after sign-in. Supabase accepted the sign-in and opening `/` directly worked. Not reproduced with a login. `app/login/page.tsx`.
+- **Scale:** one sign-in reported; could affect any sign-in from a signed-out page.
+- **Action:** login now does a full page load of `/`.
+- **Stock impact:** **None.**
+- **Status:** code fixed, not yet deployed. Separate, not fixed: login history (`tblsessionlog`) inserts are rejected with a 400.
+
 ## 2026-11-30 — Old tab moved a Completed order back to Picking
 
 - **Symptom:** order 10748-28092-100 showed Completed in one tab and not completed in another.
@@ -57,10 +66,12 @@ entry using the template at the bottom. Keep it factual and verified.
 
 ## Deploy state (keep current)
 
-- Live server: `jks.pickflow.co.uk` (Contabo `root@platforms`, PM2 `pickflow`, path `/home/pickflow/web/jks.pickflow.co.uk/private/app`).
-- Deploy = `git pull && npm run build && pm2 restart pickflow` (build type-checks after compiling — get it fully green or the restart is skipped and chunks go stale).
+- **Moved 2026-11-30** to `158.220.91.84` (shared with Oceanus Email and the Platform). Supabase did not move.
+- Live server: `jks.pickflow.co.uk`, app `/opt/pickflow/app`, user `pickflow`, systemd service `pickflow` on 127.0.0.1:3002, own Node 22 at `/opt/pickflow/bin/node`. Not PM2.
+- Deploy, as root: `cd /opt/pickflow/app && runuser -u pickflow -- git pull --ff-only`; then `systemd-run --wait --pipe -p User=pickflow -p MemoryMax=3G -p WorkingDirectory=/opt/pickflow/app -E HOME=/opt/pickflow -E PATH=/opt/pickflow/bin:/usr/bin:/bin /opt/pickflow/bin/node node_modules/next/dist/bin/next build`; then `systemctl restart pickflow`, only if the build is green.
+- Old server `62.171.171.58` (PM2 `pickflow`) is a fallback with the Badge Room order check off. Only one server may run that check, or an order could import twice.
 - **Data/stock fixes do NOT need the server** — they go straight through the Supabase database. SSH is only for deploying code.
-- **Deployed:** the double-deduction guard (`013042b`) went live 2026-11-04. Claude can now SSH in with `~/.ssh/id_ed25519_pickflow` (root@62.171.171.58).
+- **Deployed:** the double-deduction guard (`013042b`) went live 2026-11-04. Claude can SSH to the old server with `~/.ssh/id_ed25519_pickflow` (root@62.171.171.58).
 
 ---
 
