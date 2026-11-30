@@ -15,7 +15,7 @@ entry using the template at the bottom. Keep it factual and verified.
 - **Scale:** one sign-in reported; could affect any sign-in from a signed-out page.
 - **Action:** login now does a full page load of `/`.
 - **Stock impact:** **None.**
-- **Status:** code fixed, not yet deployed. Separate, not fixed: login history (`tblsessionlog`) inserts are rejected with a 400.
+- **Status:** fix (`3663711`) **deployed live 2026-11-30** on the new server; not yet tried with a sign-in. Separate, not fixed: login history (`tblsessionlog`) inserts are rejected with a 400.
 
 ## 2026-11-30 — Old tab moved a Completed order back to Picking
 
