@@ -15,7 +15,7 @@ entry using the template at the bottom. Keep it factual and verified.
 - **Scale:** at the time, 51 overflow locations / 49 products held less than a full bag (2,517 units); 166 more held loose units on top of whole bags (7,205 units).
 - **Action:** one shared rule, `lib/pickPlan.ts`: bin first, then each overflow in priority order: whole bags, then open one bag (rest to bin) or, if less than a full bag is there, take the loose units. Used by the picking list, bulk print and Confirm Pick, so what is printed is what is deducted. Confirm Pick now also skips inactive locations, like the picking list. Tests: `test/pick-plan.test.ts`.
 - **Stock impact:** **None** found. Confirm Pick only deducted what it thought it picked, so stock stayed right; the risk was false shortfalls and unneeded backorders. Past orders not checked for those.
-- **Status:** code fixed; not yet deployed (deploy when nobody is picking). Order 10769 was at Printed and not yet confirmed.
+- **Status:** code fixed (`8d4a4a6`), **deployed live 2026-12-16**; not yet tried on a real order. 18 orders were Printed or Picking at deploy, including 10769: reprint any not yet picked, and check what was actually taken before confirming any picked from an old sheet.
 
 ## 2026-12-07 — Shopwired order linked to the wrong Thunderbird tie clip
 
