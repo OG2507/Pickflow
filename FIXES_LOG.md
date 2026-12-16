@@ -8,6 +8,24 @@ entry using the template at the bottom. Keep it factual and verified.
 
 ---
 
+## 2026-12-16 — Picking list and Confirm Pick ignored overflow holding less than a full bag
+
+- **Symptom:** order 10769 (`10769-28134-100`), B03-06-CF Cornish Flag Cufflinks: 30 ordered, 19 in bin X8504; the picking list didn't mention the 29 in overflow D02.
+- **Cause:** overflow was only offered as whole bags or "open one full bag". D02 held 29 with a bag size of 50, so it was skipped (not even listed under "Other overflow") and the list said "Short by 11". Confirm Pick used the same rule, so it would not deduct from D02 and would report a shortfall. Bulk print had a third copy. `app/orders/[id]/page.tsx`, `app/orders/page.tsx`. Same as audit finding 2.
+- **Scale:** at the time, 51 overflow locations / 49 products held less than a full bag (2,517 units); 166 more held loose units on top of whole bags (7,205 units).
+- **Action:** one shared rule, `lib/pickPlan.ts`: bin first, then each overflow in priority order: whole bags, then open one bag (rest to bin) or, if less than a full bag is there, take the loose units. Used by the picking list, bulk print and Confirm Pick, so what is printed is what is deducted. Confirm Pick now also skips inactive locations, like the picking list. Tests: `test/pick-plan.test.ts`.
+- **Stock impact:** **None** found. Confirm Pick only deducted what it thought it picked, so stock stayed right; the risk was false shortfalls and unneeded backorders. Past orders not checked for those.
+- **Status:** code fixed; not yet deployed (deploy when nobody is picking). Order 10769 was at Printed and not yet confirmed.
+
+## 2026-12-07 — Shopwired order linked to the wrong Thunderbird tie clip
+
+- **Symptom:** Shopwired order 10746 (`10746-28094-100`) was for Thunderbird 3 Tie Clip but came into PickFlow as Thunderbird 2 Tie Clip (`B08-43-TC`).
+- **Cause:** data, not code. The Shopwired SKUs changed: Thunderbird 3 now uses `TCB3-T2-02` (PickFlow mapped that to Thunderbird 2), and Thunderbird 2 uses `F1316`, which PickFlow had no mapping for. Thunderbird 1, 4 and 5 were correct; other products not checked.
+- **Scale:** one Shopwired order (26 Nov 2026). The other `B08-43-TC` lines are manual or older imports.
+- **Action:** `tblskumapping` 3039 `TCB3-T2-02` now → `B08-44-TC`; added 3788 `F1316` → `B08-43-TC`. The order itself was not changed. Unused `TCB3-T2-03` → `B08-44-TC` row left in place (all lookups go website → real, so it does no harm).
+- **Stock impact:** **None.** Thunderbird 2 was deducted and Thunderbird 2 was sent (confirmed by Stephen), so stock matches the shelf. The customer received Thunderbird 2 instead of the Thunderbird 3 they ordered.
+- **Status:** mapping corrected, live immediately (database only). Order record left as it was, since it matches what was sent.
+
 ## 2026-11-30 — Sign-in accepted but stayed on the login page
 
 - **Symptom:** after the server move, signing in at `jksb.pickflow.co.uk` didn't get past the login page.

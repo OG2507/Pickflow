@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { logActivity } from '@/lib/activity'
 import { changeOrderStatus } from '@/lib/orderStatus'
+import { planPick } from '@/lib/pickPlan'
 
 type OrderRow = {
   orderid: number
@@ -205,50 +206,26 @@ function renderOrderDocuments(
   const buildPickInstructions = (pl: PickLine): string[] => {
     const instructions: string[] = []
     const qty = pl.quantityordered
-    if (pl.pickingbintracked && pl.binqty > 0) {
-      let remaining = qty
-      const fromBin = Math.min(pl.binqty, remaining)
-      if (fromBin > 0) { instructions.push(`Pick ${fromBin} from bin: ${pl.binlocation}`); remaining -= fromBin }
-      let ovfUsedCount = 0
-      for (const ovf of pl.overflowlocations) {
-        if (remaining <= 0) break
-        ovfUsedCount++
-        const bagsize = ovf.bagsize || 1
-        const fullBagsAvailable = Math.floor(ovf.quantityonhand / bagsize)
-        const fullBagsNeeded = Math.floor(remaining / bagsize)
-        const fullBags = Math.min(fullBagsNeeded, fullBagsAvailable)
-        let ovfQtyRemaining = ovf.quantityonhand
-        if (fullBags > 0) { instructions.push(`Take ${fullBags} full bag${fullBags > 1 ? 's' : ''} (${fullBags * bagsize} units) from ${ovf.locationcode}`); remaining -= fullBags * bagsize; ovfQtyRemaining -= fullBags * bagsize }
-        const partial = remaining % bagsize
-        if (partial > 0 && remaining > 0 && remaining < bagsize && ovfQtyRemaining >= bagsize) { instructions.push(`Open 1 bag from ${ovf.locationcode}: take ${partial} for order, put ${bagsize - partial} into ${pl.binlocation}`); remaining -= partial }
+    if (pl.pickingbintracked && (pl.binqty > 0 || pl.overflowlocations.length > 0)) {
+      // Tracked: same rule Confirm Pick deducts by (lib/pickPlan)
+      const plan = planPick(pl.binqty, pl.overflowlocations, qty)
+      if (plan.fromBin > 0) instructions.push(`Pick ${plan.fromBin} from bin: ${pl.binlocation}`)
+      else instructions.push(`Bin (${pl.binlocation}) is empty`)
+      for (const step of plan.steps) {
+        const ovf = pl.overflowlocations[step.index]
+        if (step.kind === 'bags' && ovf.bagsize <= 1) instructions.push(`Take ${step.units} from ${ovf.locationcode}`)
+        else if (step.kind === 'bags') instructions.push(`Take ${step.bags} full bag${step.bags! > 1 ? 's' : ''} (${step.units} units) from ${ovf.locationcode}`)
+        else if (step.kind === 'open') instructions.push(`Open 1 bag from ${ovf.locationcode}: take ${step.units} for order, put ${step.toBin} into bin (${pl.binlocation})`)
+        else instructions.push(`Take ${step.units} loose from ${ovf.locationcode} (less than a full bag there)`)
       }
-      const unusedOvf2a = pl.overflowlocations.slice(ovfUsedCount)
-      if (unusedOvf2a.length > 0) {
-        instructions.push(`   Other overflow: ${unusedOvf2a.map(o => `${o.locationcode} (${o.quantityonhand})`).join(', ')}`)
+      if (plan.short > 0) instructions.push(`⚠ Short by ${plan.short} — check stock manually`)
+      const used = new Set(plan.steps.map((s) => s.index))
+      const unused = pl.overflowlocations.filter((_, i) => !used.has(i))
+      if (unused.length > 0) {
+        instructions.push(`   Other overflow: ${unused.map(o => `${o.locationcode} (${o.quantityonhand})`).join(', ')}`)
       }
-    } else if (pl.pickingbintracked && pl.binqty === 0) {
-      if (pl.overflowlocations.length === 0) {
-        instructions.push(`⚠ Bin (${pl.binlocation}) is empty and no overflow stock found — check manually`)
-      } else {
-        let remaining = qty
-        let ovfUsedCount2b = 0
-        for (const ovf of pl.overflowlocations) {
-          if (remaining <= 0) break
-          ovfUsedCount2b++
-          const bagsize = ovf.bagsize || 1
-          const fullBagsAvailable = Math.floor(ovf.quantityonhand / bagsize)
-          const fullBagsNeeded = Math.floor(remaining / bagsize)
-          const fullBags = Math.min(fullBagsNeeded, fullBagsAvailable)
-          let ovfQtyRemaining = ovf.quantityonhand
-          if (fullBags > 0) { instructions.push(`Bin (${pl.binlocation}) is empty — take ${fullBags} full bag${fullBags > 1 ? 's' : ''} (${fullBags * bagsize} units) from ${ovf.locationcode}`); remaining -= fullBags * bagsize; ovfQtyRemaining -= fullBags * bagsize }
-          const partial = remaining % bagsize
-          if (partial > 0 && remaining > 0 && remaining < bagsize && ovfQtyRemaining >= bagsize) { instructions.push(`Open 1 bag from ${ovf.locationcode}: take ${partial} for order, put ${bagsize - partial} into bin (${pl.binlocation})`); remaining -= partial }
-        }
-        const unusedOvf2b = pl.overflowlocations.slice(ovfUsedCount2b)
-        if (unusedOvf2b.length > 0) {
-          instructions.push(`   Other overflow: ${unusedOvf2b.map(o => `${o.locationcode} (${o.quantityonhand})`).join(', ')}`)
-        }
-      }
+    } else if (pl.pickingbintracked) {
+      instructions.push(`⚠ Bin (${pl.binlocation}) is empty and no overflow stock found — check manually`)
     } else {
       if (pl.binlocation && pl.overflowlocations.length === 0) {
         instructions.push(`>> Take ${qty} from bin ${pl.binlocation}`)
