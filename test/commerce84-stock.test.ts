@@ -2,9 +2,23 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  isFeedKey,
   parseCommerce84StockSkus,
   resolveCommerce84StockLines,
 } from '../lib/commerce84-stock.ts'
+
+test('accepts either configured key and nothing else', () => {
+  const secrets = ['badge-room-key', 'baldrick-key']
+  assert.equal(isFeedKey('badge-room-key', secrets), true)
+  assert.equal(isFeedKey(' baldrick-key ', secrets), true)
+  assert.equal(isFeedKey('baldrick-kex', secrets), false)
+  // A withdrawn or unset key must never match an empty or missing header
+  for (const unset of [undefined, '', '  ']) {
+    assert.equal(isFeedKey(null, [unset]), false)
+    assert.equal(isFeedKey('', [unset]), false)
+    assert.equal(isFeedKey('baldrick-key', ['badge-room-key', unset]), false)
+  }
+})
 
 test('normalises valid website SKUs and rejects unsafe batches', () => {
   assert.deepEqual(parseCommerce84StockSkus([' 11950123 ', 'abc-W']), [

@@ -19,7 +19,8 @@ export async function middleware(request: NextRequest) {
   // headers, so they do not carry an interactive Pickflow session cookie.
   if (
     pathname.startsWith('/api/stock-enquiry') ||
-    pathname.startsWith('/api/commerce84/')
+    pathname.startsWith('/api/commerce84/') ||
+    pathname.startsWith('/api/baldrick/')
   ) {
     return NextResponse.next()
   }

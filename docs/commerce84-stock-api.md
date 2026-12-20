@@ -10,6 +10,9 @@ It is server-to-server only. Set a separate, randomly generated
 
 `x-commerce84-api-key: <secret>`
 
+Baldrick uses the same endpoint and header with its own key,
+`BALDRICK_API_SECRET`, so either key can be changed or withdrawn alone.
+
 Request:
 
 ```json

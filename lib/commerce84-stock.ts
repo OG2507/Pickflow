@@ -1,4 +1,21 @@
+import { timingSafeEqual } from 'node:crypto'
+
 export const COMMERCE84_STOCK_BATCH_LIMIT = 250
+
+export function isFeedKey(
+  supplied: string | null,
+  secrets: readonly (string | undefined)[]
+): boolean {
+  const suppliedBytes = Buffer.from(supplied?.trim() ?? '')
+  return secrets.some((secret) => {
+    const expectedBytes = Buffer.from(secret?.trim() ?? '')
+    return (
+      expectedBytes.length > 0 &&
+      expectedBytes.length === suppliedBytes.length &&
+      timingSafeEqual(expectedBytes, suppliedBytes)
+    )
+  })
+}
 
 export type Commerce84StockProduct = {
   productid: number

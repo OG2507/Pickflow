@@ -1,9 +1,8 @@
-import { timingSafeEqual } from 'node:crypto'
-
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
 import {
+  isFeedKey,
   parseCommerce84StockSkus,
   resolveCommerce84StockLines,
   type Commerce84SkuMapping,
@@ -18,16 +17,12 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+// One key per caller, so either can be changed or withdrawn on its own
 function authorised(request: Request): boolean {
-  const expected = process.env.COMMERCE84_STOCK_API_SECRET?.trim() ?? ''
-  const supplied = request.headers.get('x-commerce84-api-key')?.trim() ?? ''
-  if (!expected || !supplied) return false
-  const expectedBytes = Buffer.from(expected)
-  const suppliedBytes = Buffer.from(supplied)
-  return (
-    expectedBytes.length === suppliedBytes.length &&
-    timingSafeEqual(expectedBytes, suppliedBytes)
-  )
+  return isFeedKey(request.headers.get('x-commerce84-api-key'), [
+    process.env.COMMERCE84_STOCK_API_SECRET,
+    process.env.BALDRICK_API_SECRET,
+  ])
 }
 
 function databaseFailure(message: string, error: unknown) {
